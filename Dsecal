@@ -1,0 +1,455 @@
+```html
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <!-- 令 iPad / iPhone 變做全螢幕 App 嘅關鍵設定 -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#dcdfe5">
+  <title>HKDSE 神機</title>
+  
+  <!-- App Icon -->
+  <link rel="apple-touch-icon" href="https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/Casio_logo.svg/1024px-Casio_logo.svg.png">
+
+  <!-- 引入 React 及 Tailwind -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <style>
+    body { margin: 0; padding: 0; background-color: #dcdfe5; overscroll-behavior-y: contain; touch-action: manipulation; }
+    button { -webkit-tap-highlight-color: transparent; }
+    
+    /* 3D 按鍵 CSS */
+    .btn-3d {
+      position: relative; border: none; cursor: pointer; user-select: none; touch-action: manipulation;
+      transition: transform 0.05s, box-shadow 0.05s; display: flex; align-items: center; justify-content: center;
+      font-family: 'Arial', sans-serif; font-weight: bold; padding: 0; outline: none;
+    }
+    .btn-3d:active { transform: translateY(4px); }
+    
+    .btn-sci { background: linear-gradient(180deg, #4b4e54 0%, #292a2e 100%); color: #fff; text-shadow: 0 1px 1px #000; box-shadow: 0 4px 0 #111214, 0 5px 4px rgba(0,0,0,0.5), inset 0 1px 1px rgba(255,255,255,0.2); }
+    .btn-sci:active { box-shadow: 0 0px 0 #111214, 0 1px 1px rgba(0,0,0,0.3), inset 0 2px 4px rgba(0,0,0,0.6); }
+
+    .btn-num { background: linear-gradient(180deg, #fdfdfd 0%, #d5d7dc 100%); color: #111; box-shadow: 0 4px 0 #8b8d91, 0 5px 4px rgba(0,0,0,0.3), inset 0 1px 2px #fff; }
+    .btn-num:active { box-shadow: 0 0px 0 #8b8d91, 0 1px 1px rgba(0,0,0,0.2), inset 0 2px 4px rgba(0,0,0,0.2); }
+
+    .btn-op { background: linear-gradient(180deg, #6c7078 0%, #46484d 100%); color: #fff; text-shadow: 0 1px 1px #000; box-shadow: 0 4px 0 #222326, 0 5px 4px rgba(0,0,0,0.4), inset 0 1px 1px rgba(255,255,255,0.2); }
+    .btn-op:active { box-shadow: 0 0px 0 #222326, 0 1px 1px rgba(0,0,0,0.3), inset 0 2px 4px rgba(0,0,0,0.6); }
+
+    .btn-red { background: linear-gradient(180deg, #d94b4b 0%, #a61c1c 100%); color: #fff; text-shadow: 0 1px 1px #4a0000; box-shadow: 0 4px 0 #5e0b0b, 0 5px 4px rgba(0,0,0,0.4), inset 0 1px 2px rgba(255,100,100,0.5); }
+    .btn-red:active { box-shadow: 0 0px 0 #5e0b0b, 0 1px 1px rgba(0,0,0,0.3), inset 0 2px 4px rgba(0,0,0,0.7); }
+
+    .btn-pill { border-radius: 12px; background: linear-gradient(180deg, #81858e 0%, #5d6168 100%); color: #fff; box-shadow: 0 3px 0 #333, 0 4px 3px rgba(0,0,0,0.4), inset 0 1px 1px rgba(255,255,255,0.2); }
+    .btn-pill:active { transform: translateY(3px); box-shadow: 0 0px 0 #333, 0 1px 1px rgba(0,0,0,0.3), inset 0 2px 3px rgba(0,0,0,0.5); }
+
+    .btn-prog { border-radius: 12px; background: linear-gradient(180deg, #ff9e4a 0%, #d66c11 100%); color: #fff; text-shadow: 0 1px 1px #804000; box-shadow: 0 3px 0 #804000, 0 4px 3px rgba(0,0,0,0.4), inset 0 1px 1px rgba(255,200,150,0.6); }
+    .btn-prog:active { transform: translateY(3px); box-shadow: 0 0px 0 #804000, 0 1px 1px rgba(0,0,0,0.3), inset 0 2px 3px rgba(0,0,0,0.6); }
+
+    .dpad-btn { position: absolute; background: transparent; border: none; color: #999; font-size: 8px; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent;}
+    .dpad-btn:active { color: #fff; text-shadow: 0 0 4px rgba(255,255,255,0.8); }
+    
+    .lcd-text { font-family: 'Courier New', Courier, monospace; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useCallback } = React;
+
+    const FORMULAS = {
+      "50FH2": {
+        "01": { name: "Quadratic Eq", label: "aX²+bX+c=0", inputs: ["a", "b", "c"], calc: (v) => { const d = v.b * v.b - 4 * v.a * v.c; if (d < 0) return ["Math ERROR (Δ<0)"]; const sq = Math.sqrt(d); return [`x₁= ${fmt((-v.b + sq) / (2 * v.a))}`, `x₂= ${fmt((-v.b - sq) / (2 * v.a))}`]; } },
+        "02": { name: "Cosine Rule", label: "c²=a²+b²-2ab·cosC", inputs: ["a", "b", "C°"], calc: (v) => { const C = (v["C°"] * Math.PI) / 180; const c2 = v.a ** 2 + v.b ** 2 - 2 * v.a * v.b * Math.cos(C); return [`c = ${fmt(Math.sqrt(c2))}`]; } }
+      },
+      "3650P": {
+        "1": { name: "Simult. Eq 2×2", label: "a1x+b1y=c1", inputs: ["a1", "b1", "c1", "a2", "b2", "c2"], calc: (v) => { const d = v.a1 * v.b2 - v.a2 * v.b1; if (Math.abs(d) < 1e-12) return ["Math ERROR (no unique)"]; const x = (v.c1 * v.b2 - v.c2 * v.b1) / d; const y = (v.a1 * v.c2 - v.a2 * v.c1) / d; return [`x = ${fmt(x)}`, `y = ${fmt(y)}`]; } }
+      }
+    };
+
+    function fmt(n) { return (!isFinite(n) || isNaN(n)) ? "Math ERROR" : parseFloat(n.toFixed(10)).toString(); }
+
+    function evaluateExpression(expr, memory, calcMode) {
+      if (!expr) return "";
+      try {
+        let s = expr;
+        Object.entries(memory).forEach(([k, val]) => { s = s.replace(new RegExp("\\b" + k + "\\b", "g"), `(${val})`); });
+        s = s.replace(/×/g, "*").replace(/÷/g, "/").replace(/π/g, "(Math.PI)").replace(/e\^\(/g, "Math.exp(").replace(/e(?![xp0-9])/g, "(Math.E)").replace(/10\^\(/g, "(10**");
+        s = s.replace(/(\d)\(/g, "$1*(").replace(/\)(\d)/g, ")*$1").replace(/\)\(/g, ")*(").replace(/(\d)(Math\.)/g, "$1*$2").replace(/\)(Math\.)/g, ")*$1");
+        s = s.replace(/sin⁻¹\(/g, "(180/Math.PI)*Math.asin(").replace(/cos⁻¹\(/g, "(180/Math.PI)*Math.acos(").replace(/tan⁻¹\(/g, "(180/Math.PI)*Math.atan(");
+        s = s.replace(/sin\(/g, "Math.sin(Math.PI/180*").replace(/cos\(/g, "Math.cos(Math.PI/180*").replace(/tan\(/g, "Math.tan(Math.PI/180*");
+        s = s.replace(/log\(/g, "Math.log10(").replace(/ln\(/g, "Math.log(").replace(/√\(/g, "Math.sqrt(").replace(/∛\(/g, "Math.cbrt(");
+        s = s.replace(/\^/g, "**").replace(/x⁻¹/g, "**(-1)").replace(/x²/g, "**2").replace(/x³/g, "**3").replace(/Abs\(/g, "Math.abs(");
+        
+        if (s.includes('i')) return "Math ERROR (Complex)";
+
+        const open = (s.match(/\(/g) || []).length; const close = (s.match(/\)/g) || []).length;
+        for (let i = 0; i < open - close; i++) s += ")";
+        
+        const res = new Function(`"use strict"; return (${s})`)();
+        if (!isFinite(res) || isNaN(res)) throw new Error("Math ERROR");
+        return fmt(res);
+      } catch { return "Math ERROR"; }
+    }
+
+    function LCDScreen({ upper, lower, shift, alpha, mode, stat, calcMode }) {
+      return (
+        <div style={{
+          background: "linear-gradient(135deg, #a4b3a2 0%, #b8c7b6 100%)",
+          border: "3px solid #444", borderRadius: 6, padding: "4px 8px", marginBottom: 18,
+          boxShadow: "inset 2px 3px 6px rgba(0,0,0,0.4), inset -1px -1px 2px rgba(255,255,255,0.3), 0 1px 0 rgba(255,255,255,0.5)",
+          minHeight: 74, position: "relative"
+        }}>
+          <div style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, boxShadow: "inset 0 4px 10px rgba(0,0,0,0.08)", pointerEvents: "none" }} />
+          <div style={{ display: "flex", gap: 6, marginBottom: 2 }}>
+            {["S", "A", "M", "STO", "RCL", "STAT", "CMPLX", "MAT", "VCT", "D", "R", "G"].map((t, i) => {
+              let isActive = false;
+              if (t === "S" && shift) isActive = true;
+              if (t === "A" && alpha) isActive = true;
+              if (t === "D" && ["COMP", "CMPLX", "STAT"].includes(calcMode)) isActive = true;
+              if (t === "CMPLX" && calcMode === "CMPLX") isActive = true;
+              if (t === "STAT" && calcMode === "STAT") isActive = true;
+              if (t === stat) isActive = true;
+              return <span key={i} style={{ fontSize: 9, fontFamily: "monospace", fontWeight: "bold", color: "#111", opacity: isActive ? 1 : 0.04, marginRight: t.length > 1 ? 4 : 0 }}>{t}</span>;
+            })}
+            <span style={{ marginLeft: "auto", fontSize: 9, fontFamily: "monospace", fontWeight: "bold", color: "#111", opacity: mode !== "NORMAL" && mode !== "MODE_MENU" ? 1 : 0.04 }}>PRGM</span>
+          </div>
+          <div className="lcd-text" style={{ fontSize: 13, color: "#111", textAlign: "left", minHeight: 18, letterSpacing: 1, whiteSpace: "pre-wrap", overflow: "hidden", opacity: 0.85 }}>{upper}</div>
+          <div className="lcd-text" style={{ fontSize: 26, fontWeight: "bold", color: "#111", textAlign: "right", letterSpacing: 1, whiteSpace: "nowrap", overflow: "hidden" }}>{lower}</div>
+        </div>
+      );
+    }
+
+    function Btn({ label, topL, topC, topR, colorL="#d19a2e", colorC="#4fa883", colorR="#c54444", type="sci", fontSize=11, onClick, style={} }) {
+      const classMap = { sci: "btn-sci", num: "btn-num", op: "btn-op", red: "btn-red", pill: "btn-pill", prog: "btn-prog" };
+      const btnClass = `btn-3d ${classMap[type]}`;
+      const isPill = type === "pill" || type === "prog";
+      return (
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", position: "relative", width: "100%", ...style }}>
+          <div style={{ display: "flex", justifyContent: "space-between", width: "130%", position: "absolute", top: -14, zIndex: 1, pointerEvents: "none" }}>
+            <span style={{ fontSize: 8, fontWeight: 800, color: colorL, whiteSpace: "nowrap", textShadow: "0 1px 0 rgba(255,255,255,0.4)" }}>{topL || ""}</span>
+            <span style={{ fontSize: 8, fontWeight: 800, color: colorC, whiteSpace: "nowrap", position: "absolute", left: "50%", transform: "translateX(-50%)", textShadow: "0 1px 0 rgba(255,255,255,0.4)" }}>{topC || ""}</span>
+            <span style={{ fontSize: 8, fontWeight: 800, color: colorR, whiteSpace: "nowrap", position: "absolute", right: 0, textShadow: "0 1px 0 rgba(255,255,255,0.4)" }}>{topR || ""}</span>
+          </div>
+          <button className={btnClass} onClick={() => onClick(label)} style={{ width: "100%", height: isPill ? 22 : 28, borderRadius: isPill ? 14 : 5, fontSize }}>{label}</button>
+        </div>
+      );
+    }
+
+    const DPad = ({ onInput }) => (
+      <div style={{ position: "relative", width: 78, height: 56 }}>
+        <div style={{ position: "absolute", top: -11, width: "100%", textAlign: "center", fontSize: 8, color: "#444", fontWeight: "bold", textShadow: "0 1px 0 rgba(255,255,255,0.5)" }}>REPLAY</div>
+        <div style={{ width: "100%", height: "100%", background: "linear-gradient(180deg, #51545c, #2b2d33)", borderRadius: 30, border: "1px solid #111", boxShadow: "0 4px 0 #15161a, 0 6px 6px rgba(0,0,0,0.5), inset 0 2px 2px rgba(255,255,255,0.2)", position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div style={{ width: 34, height: 22, borderRadius: 12, background: "linear-gradient(180deg, #1f2126, #363940)", boxShadow: "inset 0 3px 5px rgba(0,0,0,0.6)" }}></div>
+          <button className="dpad-btn" onClick={() => onInput("UP")} style={{ top: 0, width: 34, height: 18, left: "50%", transform: "translateX(-50%)" }}>▲</button>
+          <button className="dpad-btn" onClick={() => onInput("DOWN")} style={{ bottom: 0, width: 34, height: 18, left: "50%", transform: "translateX(-50%)" }}>▼</button>
+          <button className="dpad-btn" onClick={() => onInput("LEFT")} style={{ left: 0, width: 22, height: 28 }}>◀</button>
+          <button className="dpad-btn" onClick={() => onInput("RIGHT")} style={{ right: 0, width: 22, height: 28 }}>▶</button>
+        </div>
+      </div>
+    );
+
+    function App() {
+      const [model, setModel] = useState("3650P");
+      const [calcMode, setCalcMode] = useState("COMP"); 
+      const [upper, setUpper] = useState("");
+      const [lower, setLower] = useState("0");
+      const [shift, setShift] = useState(false);
+      const [alpha, setAlpha] = useState(false);
+      const [memory, setMemory] = useState({ A: 0, B: 0, C: 0, D: 0, E: 0, F: 0, X: 0, Y: 0, M: 0 });
+      const [lastAns, setLastAns] = useState("0");
+      const [mode, setMode] = useState("NORMAL");
+      const [activeProg, setActiveProg] = useState(null);
+      const [progInputs, setProgInputs] = useState({});
+      const [progStep, setProgStep] = useState(0);
+      const [progResults, setProgResults] = useState([]);
+      const [progResultIdx, setProgResultIdx] = useState(0);
+      const [inputBuffer, setInputBuffer] = useState("");
+      const [stat, setStat] = useState("");
+
+      const resetMeta = () => { setShift(false); setAlpha(false); };
+
+      const handleInput = useCallback((btn) => {
+        if (["UP", "DOWN", "LEFT", "RIGHT"].includes(btn)) { resetMeta(); return; }
+
+        if (mode === "MODE_MENU") {
+          if (btn === "1") { setCalcMode("COMP"); setMode("NORMAL"); setUpper(""); setLower("0"); return; }
+          if (btn === "2") { setCalcMode("CMPLX"); setMode("NORMAL"); setUpper(""); setLower("0"); return; }
+          if (btn === "3") { setCalcMode("BASE"); setMode("NORMAL"); setUpper(""); setLower("0"); return; }
+          if (btn === "4") { setCalcMode("STAT"); setMode("NORMAL"); setUpper(""); setLower("0"); return; }
+          if (btn === "MODE" || btn === "AC") { setMode("NORMAL"); setUpper(""); setLower("0"); return; }
+          return; 
+        }
+
+        if (btn === "MODE") {
+          setMode("MODE_MENU"); setUpper("1:COMP  2:CMPLX"); setLower("3:BASE  4:STAT"); resetMeta(); return;
+        }
+
+        if (mode === "FMLA_SELECT" || mode === "PROG_SELECT") {
+          if (btn === "AC") { setMode("NORMAL"); setUpper(""); setLower("0"); return; }
+          if (/^[0-9]$/.test(btn)) { setLower(p => p === "0" ? btn : p + btn); return; }
+          if (btn === "EXE") {
+            const key = model === "50FH2" ? "50FH2" : "3650P";
+            const prog = FORMULAS[key][lower] || FORMULAS[key]["0" + lower];
+            if (prog) {
+              setActiveProg(prog); setProgStep(0); setProgInputs({}); setInputBuffer(""); setMode("FMLA_INPUT");
+              setUpper(prog.label || prog.name); setLower(`${prog.inputs[0]}?`);
+            } else { setLower("SYNTAX ERROR"); setTimeout(() => { setMode("NORMAL"); setLower("0"); }, 1000); }
+            return;
+          }
+          if (btn === "DEL") setLower(p => p.length > 1 ? p.slice(0, -1) : "0");
+          return;
+        }
+
+        if (mode === "FMLA_INPUT") {
+          if (btn === "AC") { setMode("NORMAL"); setUpper(""); setLower("0"); return; }
+          if (btn === "DEL") { setInputBuffer(p => p.slice(0, -1)); setLower(`${activeProg.inputs[progStep]}? ${inputBuffer.slice(0, -1)}`); return; }
+          if (/^[0-9.\-]$/.test(btn) || btn === "(-)") {
+            const ch = btn === "(-)" ? "-" : btn; const nb = inputBuffer + ch;
+            setInputBuffer(nb); setLower(`${activeProg.inputs[progStep]}? ${nb}`); return;
+          }
+          if (btn === "EXE") {
+            const val = parseFloat(inputBuffer || "0");
+            const newInputs = { ...progInputs, [activeProg.inputs[progStep]]: val };
+            setProgInputs(newInputs);
+            if (progStep + 1 < activeProg.inputs.length) {
+              setProgStep(progStep + 1); setInputBuffer(""); setLower(`${activeProg.inputs[progStep + 1]}?`);
+            } else {
+              const res = activeProg.calc(newInputs);
+              setProgResults(res); setProgResultIdx(0); setMode("FMLA_OUTPUT");
+              setUpper(activeProg.name); setLower(res[0]);
+            }
+            return;
+          }
+          return;
+        }
+
+        if (mode === "FMLA_OUTPUT") {
+          if (btn === "EXE") {
+            if (progResultIdx + 1 < progResults.length) { setProgResultIdx(progResultIdx + 1); setLower(progResults[progResultIdx + 1]); } 
+            else { setMode("NORMAL"); setUpper(""); setLower(lastAns); }
+          } else if (btn === "AC") { setMode("NORMAL"); setUpper(""); setLower("0"); }
+          return;
+        }
+
+        if (btn === "AC") { setUpper(""); setLower("0"); resetMeta(); return; }
+        if (btn === "DEL") { setUpper(p => p.slice(0, -1) || ""); resetMeta(); return; }
+        
+        if (btn === "EXE") {
+          const expr = upper || lower;
+          const result = evaluateExpression(expr, { ...memory, Ans: lastAns }, calcMode);
+          setUpper(expr); setLower(result);
+          if (result !== "Math ERROR" && result !== "Math ERROR (Complex)" && result !== "SYNTAX ERROR") setLastAns(result);
+          resetMeta(); return;
+        }
+
+        if (btn === "SHIFT") { setShift(!shift); setAlpha(false); return; }
+        if (btn === "ALPHA") { setAlpha(!alpha); setShift(false); return; }
+        if (btn === "FMLA" || btn === "Prog") { setMode(btn === "FMLA" ? "FMLA_SELECT" : "PROG_SELECT"); setUpper(btn === "FMLA" ? "Fmla No.?" : "Prog No.?"); setLower("0"); resetMeta(); return; }
+
+        if (btn === "RCL") { 
+          if (shift) { setAlpha(true); setShift(false); setStat("STO"); return; } 
+          else { setAlpha(true); setShift(false); setStat("RCL"); return; }
+        }
+        
+        if (btn === "M+") {
+          const val = parseFloat(evaluateExpression(upper || lower, memory, calcMode));
+          if (!isNaN(val)) setMemory(m => ({ ...m, M: shift ? m.M - val : m.M + val }));
+          resetMeta(); return;
+        }
+        
+        if (btn === "Ans") { setUpper(p => p + "Ans"); setLower(lastAns); resetMeta(); return; }
+
+        if (btn === "ENG") {
+          if (calcMode === "CMPLX") { setUpper(p => p + "i"); if (lower !== "0") setLower(""); resetMeta(); return; }
+        }
+
+        if (alpha) {
+          const alphaMap = { "(-)": "A", "°'”": "B", "hyp": "C", "sin": "D", "cos": "E", "tan": "F", "(": "X", ")": "Y", ",": "M", "M+": "M", "ln": "e" };
+          const varKey = alphaMap[btn];
+          if (varKey) {
+            if (stat === "STO") {
+              const val = parseFloat(evaluateExpression(upper, memory, calcMode) || lower);
+              if (!isNaN(val)) setMemory(m => ({ ...m, [varKey]: val }));
+              setUpper(""); setLower(String(memory[varKey] || 0)); setStat("");
+            } else if (stat === "RCL") { setUpper(p => p + varKey); setLower(String(memory[varKey] || 0)); setStat(""); } 
+            else { setUpper(p => p + varKey); }
+            resetMeta(); return;
+          }
+          resetMeta(); return;
+        }
+
+        if (shift) {
+          const shiftMap = {
+            "x⁻¹": "x!", "x³": "∛(", "ab/c": "d/c", "√": "", "x²": "", "^": "x√(", "log": "10^(", "ln": "e^(",
+            "(-)": "", "°'”": "←", "hyp": "Abs(", "sin": "sin⁻¹(", "cos": "cos⁻¹(", "tan": "tan⁻¹(",
+            "RCL": "STO", "ENG": "←", "(": "%", ")": ";", ",": "M-", "M+": "M-",
+            "7": "CONST", "8": "CONV", "9": "CLR", "4": "STAT", "5": "DIST", "6": "BASE",
+            "×": "nPr", "÷": "nCr", "1": "COMP", "2": "CPLX", "3": "BASE-N", "+": "Pol(", "-": "Rec(",
+            "0": "Rnd", ".": "Ran#", "EXP": "π", "Ans": "DRG►", "EXE": "%", "∫dx": "d/dx("
+          };
+          const mapped = shiftMap[btn];
+          if (mapped) { setUpper(p => p + mapped); setLower(""); }
+          resetMeta(); return;
+        }
+
+        let toAppend = btn;
+        if (["sin", "cos", "tan", "log", "ln", "√", "∫dx"].includes(btn)) toAppend = btn + "(";
+        if (btn === "(-)") toAppend = "-";
+        if (btn === "EXP") toAppend = "×10^";
+        if (btn === "ab/c") toAppend = "⌟";
+        if (btn === "°'”") toAppend = "°";
+        if (btn === "ENG" && calcMode !== "CMPLX") toAppend = ""; 
+
+        if (lower === "Math ERROR" || lower === "Math ERROR (Complex)" || lower === "SYNTAX ERROR") { setUpper(toAppend); setLower(""); } 
+        else { setUpper(p => p + toAppend); if (lower !== "0") setLower(""); }
+        resetMeta();
+
+      }, [mode, lower, upper, shift, alpha, model, memory, lastAns, progStep, progInputs, activeProg, progResults, progResultIdx, inputBuffer, stat, calcMode]);
+
+      const caseTop = "linear-gradient(180deg, #eaeced 0%, #d8dade 40%, #c4c7cc 100%)";
+      const caseBottom = "linear-gradient(180deg, #373a42 0%, #25272b 100%)";
+
+      return (
+        <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 16, paddingBottom: 32 }}>
+          
+          <div style={{ display: "flex", gap: 16, marginBottom: 20, background: "#fff", padding: "10px 24px", borderRadius: 30, boxShadow: "0 4px 12px rgba(0,0,0,0.1), inset 0 -2px 4px rgba(0,0,0,0.05)" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: "bold", fontSize: 13, cursor: "pointer", color: "#444" }}>
+              <input type="radio" checked={model === "3650P"} onChange={() => { setModel("3650P"); setMode("NORMAL"); setUpper(""); setLower("0"); setCalcMode("COMP"); }} /> fx-3650P II
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: "bold", fontSize: 13, cursor: "pointer", color: "#444" }}>
+              <input type="radio" checked={model === "50FH2"} onChange={() => { setModel("50FH2"); setMode("NORMAL"); setUpper(""); setLower("0"); setCalcMode("COMP"); }} /> fx-50FH II
+            </label>
+          </div>
+
+          <div style={{
+              position: "relative", width: 350, borderRadius: "28px 28px 60px 60px", overflow: "hidden",
+              boxShadow: "0 25px 50px -12px rgba(0,0,0,0.6), 0 10px 20px rgba(0,0,0,0.4), inset -3px -5px 10px rgba(0,0,0,0.4), inset 3px 5px 12px rgba(255,255,255,0.8)",
+              border: "1px solid #777"
+          }}>
+            <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: "39%", background: caseTop, zIndex: 0 }} />
+            <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: "61%", background: caseBottom, zIndex: 0, borderTop: "2px solid #222", boxShadow: "inset 0 4px 6px rgba(0,0,0,0.2)" }} />
+
+            <div style={{ position: "relative", zIndex: 1, padding: "18px 16px 36px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8, padding: "0 2px" }}>
+                <div>
+                  <div style={{ fontFamily: "Arial, sans-serif", fontWeight: 900, fontSize: 22, color: "#1c1e21", letterSpacing: 1, textShadow: "0 1px 1px rgba(255,255,255,0.6)" }}>CASIO</div>
+                  <div style={{ fontSize: 12, color: model === "3650P" ? "#2a6e55" : "#333", fontStyle: "italic", fontWeight: 800, marginTop: -2, textShadow: "0 1px 1px rgba(255,255,255,0.5)" }}>
+                    {model === "50FH2" ? "fx-50FH II" : "fx-3650P II"}
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 2, marginTop: 4 }}>
+                    {[1,2,3,4,5].map(i => <div key={i} style={{ width: 6, height: 4, background: "#d94b26", borderRadius: 1, boxShadow: "inset 0 1px 1px rgba(0,0,0,0.2)" }} />)}
+                    <span style={{ fontSize: 8, color: "#d94b26", marginLeft: 4, fontWeight: "bold" }}>H.K.E.A.A. APPROVED</span>
+                    {model !== "50FH2" && <span style={{ fontSize: 9, color: "#2a6e55", fontWeight: 900, fontStyle: "italic", marginLeft: 4 }}>SUPER-FX PLUS</span>}
+                  </div>
+                </div>
+                
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+                  <div style={{ 
+                    width: 78, height: 22, background: "#2e2115", borderRadius: 3, border: "2px solid #888", display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 1, padding: 1,
+                    boxShadow: "inset 0 2px 4px rgba(0,0,0,0.8), 0 1px 1px rgba(255,255,255,0.8)", position: "relative", overflow: "hidden"
+                  }}>
+                    <div style={{ position: "absolute", top: "-50%", left: "-50%", width: "200%", height: "200%", background: "linear-gradient(135deg, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0) 40%, rgba(255,255,255,0) 100%)", pointerEvents: "none" }} />
+                    {[1,2,3,4].map(i => <div key={i} style={{ background: "#4a3c2a", borderRight: i<4 ? "1px solid #1a150e" : "none" }} />)}
+                  </div>
+                  <div style={{ fontSize: 9, color: "#222", fontWeight: 800, textShadow: "0 1px 1px rgba(255,255,255,0.6)", marginTop: 2 }}>
+                    {model === "50FH2" ? "SUPER-FX PLUS" : "TWO WAY POWER"}
+                  </div>
+                </div>
+              </div>
+
+              <LCDScreen upper={upper} lower={lower || "0"} shift={shift} alpha={alpha} mode={mode} stat={stat} calcMode={calcMode} />
+
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 30, padding: "0 6px" }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 15, width: 85 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                    <Btn label="SHIFT" type="pill" onClick={handleInput} style={{ width: "44%" }} fontSize={9} />
+                    <Btn label="ALPHA" type="pill" onClick={handleInput} style={{ width: "44%" }} fontSize={9} />
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                    <Btn label="Prog" topL="EXIT" type="prog" onClick={handleInput} style={{ width: "44%" }} fontSize={9} />
+                    <Btn label={model === "3650P" ? "∫dx" : "FMLA"} topL={model === "3650P" ? "d/dx" : ""} type={model === "3650P" ? "pill" : "prog"} onClick={handleInput} style={{ width: "44%" }} fontSize={9} />
+                  </div>
+                </div>
+
+                <DPad onInput={handleInput} />
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 15, width: 85 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                    <Btn label="MODE" topL="SETUP" type="pill" onClick={handleInput} style={{ width: "44%" }} fontSize={9} />
+                    <Btn label="ON" type="pill" onClick={() => handleInput("AC")} style={{ width: "44%" }} fontSize={9} />
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                    <Btn label="x⁻¹" topL="x!" topC={model === "3650P" ? "LOGIC" : ""} colorC="#4fa883" type="pill" onClick={handleInput} style={{ width: "44%" }} fontSize={9} />
+                    <Btn label="x³" topL="∛" type="pill" onClick={handleInput} style={{ width: "44%" }} fontSize={9} />
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: "20px 8px", padding: "0 4px", marginBottom: 24 }}>
+                <Btn label="ab/c" topL="d/c" type="sci" onClick={handleInput} />
+                <Btn label="√" type="sci" onClick={handleInput} />
+                <Btn label="x²" topC="DEC" type="sci" onClick={handleInput} />
+                <Btn label="^" topL="x√" topC="HEX" type="sci" onClick={handleInput} />
+                <Btn label="log" topL="10^x" topC="BIN" type="sci" onClick={handleInput} />
+                <Btn label="ln" topL="e^x" topC="OCT" topR="e" type="sci" onClick={handleInput} />
+
+                <Btn label="(-)" topC={model === "3650P" ? "[A]" : ""} topR="A" type="sci" onClick={handleInput} />
+                <Btn label="°'”" topL="←" topC={model === "3650P" ? "[B]" : ""} topR="B" type="sci" onClick={handleInput} />
+                <Btn label="hyp" topC={model === "3650P" ? "[C]" : ""} topR="C" type="sci" onClick={handleInput} />
+                <Btn label="sin" topL="sin⁻¹" topC={model === "3650P" ? "[D]" : ""} topR="D" type="sci" onClick={handleInput} />
+                <Btn label="cos" topL="cos⁻¹" topR="E" type="sci" onClick={handleInput} />
+                <Btn label="tan" topL="tan⁻¹" topR="F" type="sci" onClick={handleInput} />
+
+                <Btn label="RCL" topL="STO" type="sci" onClick={(b) => { if(shift) handleInput("STO"); else handleInput(b); }} />
+                <Btn label="ENG" topL="←" topR={calcMode === "CMPLX" ? "i" : "i"} colorR={calcMode === "CMPLX" ? "#c54444" : "#9e4e94"} type="sci" onClick={handleInput} />
+                <Btn label="(" topL={model === "3650P" ? "%" : "Abs"} topC={model === "3650P" ? "Abs" : ""} topR="X" type="sci" onClick={handleInput} />
+                <Btn label=")" topL={model === "3650P" ? "," : ";"} topR="Y" type="sci" onClick={handleInput} />
+                <Btn label="," topL="M-" topR="M" type="sci" onClick={handleInput} />
+                <Btn label="M+" topL="DT" topC="CL" colorC="#4fa883" type="sci" onClick={handleInput} />
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: "14px 10px", padding: "0 4px" }}>
+                <Btn label="7" topL="CONST" type="num" onClick={handleInput} fontSize={16} />
+                <Btn label="8" topL="CONV" type="num" onClick={handleInput} fontSize={16} />
+                <Btn label="9" topL="CLR" type="num" onClick={handleInput} fontSize={16} />
+                <Btn label="DEL" topL="INS" type="red" onClick={handleInput} fontSize={11} />
+                <Btn label="AC" topL="OFF" type="red" onClick={handleInput} fontSize={12} />
+
+                <Btn label="4" topL="STAT" type="num" onClick={handleInput} fontSize={16} />
+                <Btn label="5" topL="DIST" type="num" onClick={handleInput} fontSize={16} />
+                <Btn label="6" topL="BASE" type="num" onClick={handleInput} fontSize={16} />
+                <Btn label="×" topL="nPr" type="op" onClick={handleInput} fontSize={18} />
+                <Btn label="÷" topL="nCr" type="op" onClick={handleInput} fontSize={18} />
+
+                <Btn label="1" topC={model === "3650P" ? "[S-SUM]" : "COMP"} type="num" onClick={handleInput} fontSize={16} />
+                <Btn label="2" topC={model === "3650P" ? "[S-VAR]" : "CPLX"} type="num" onClick={handleInput} fontSize={16} />
+                <Btn label="3" topC={model === "3650P" ? "[P-CMD]" : "BASE-N"} type="num" onClick={handleInput} fontSize={16} />
+                <Btn label="+" topL="Pol(" topC="r∠θ" type="op" onClick={handleInput} fontSize={18} />
+                <Btn label="-" topL="Rec(" topC="a+bi" type="op" onClick={handleInput} fontSize={20} />
+
+                <Btn label="0" topL="Rnd" type="num" onClick={handleInput} fontSize={16} />
+                <Btn label="." topL="Ran#" type="num" onClick={handleInput} fontSize={18} />
+                <Btn label="EXP" topL="π" type="num" onClick={(b)=>{ if(shift) handleInput("π"); else handleInput(b); }} fontSize={11} />
+                <Btn label="Ans" topL="DRG►" type="num" onClick={handleInput} fontSize={12} />
+                <Btn label="EXE" topC="Re⇔Im" type="sci" onClick={handleInput} fontSize={12} />
+              </div>
+
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
+
+
+```
